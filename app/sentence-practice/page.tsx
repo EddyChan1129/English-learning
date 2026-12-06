@@ -141,13 +141,13 @@ export default function SentencePracticePage() {
           onSelect={(word) => selectWord(word.id)}
         />
       ) : (
-        <section className="card p-8 text-center">
+        <section className="card p-5 text-center sm:p-8">
           <StageMascot stage={0} size={96} className="mx-auto" />
           <h2 className="font-display mt-4 text-3xl font-semibold">{t("sentencePractice.emptyTitle")}</h2>
           <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[var(--muted)]">{t("sentencePractice.emptyDescription")}</p>
-          <div className="mt-5 flex flex-wrap justify-center gap-3">
-            <Link className="btn-primary" href="/vocab">{t("sentencePractice.browseVocabulary")}</Link>
-            <Link className="btn-secondary" href="/history">{t("sentencePractice.openHistory")}</Link>
+          <div className="sentence-empty-actions">
+            <Button asChild size="lg"><Link href="/vocab">{t("sentencePractice.browseVocabulary")}</Link></Button>
+            <Button asChild size="lg" variant="outline"><Link href="/history">{t("sentencePractice.openHistory")}</Link></Button>
           </div>
         </section>
       )}
@@ -165,7 +165,7 @@ function WordLibrary({ words, scores, order, lastWordId, onOrderChange, onSelect
 }) {
   const { t } = useTranslation();
   return (
-    <section className="card" aria-labelledby="sentence-library-title">
+    <section className="card sentence-library" aria-labelledby="sentence-library-title">
       <div className="sentence-library-header">
         <div>
           <h2 id="sentence-library-title" className="font-display text-2xl font-semibold">{t("sentencePractice.libraryTitle")}</h2>
@@ -240,13 +240,15 @@ function PracticeCard({ word, sentence, evaluation, busy, error, onSentenceChang
       </Button>
 
       <div className="sentence-prompt">
-        <StageMascot stage={word.stage} size={60} />
         <div className="min-w-0">
           <p className="text-sm font-bold text-[var(--muted)]">{t("sentencePractice.useWord")}</p>
           <div className="sentence-prompt-word">
-            <h2 id="sentence-target" className="font-display text-4xl font-semibold text-[var(--violet)]">{word.word}</h2>
+            <h2 id="sentence-target" className="font-display text-3xl font-semibold text-[var(--violet)]">{word.word}</h2>
             <SpeechButton text={word.word} language="en-US" iconOnly className="sentence-speech" />
           </div>
+        </div>
+        <div className="sentence-prompt-stage">
+          <StageMascot stage={word.stage} size={36} />
           <span className="stage-badge">{t("common.stageName", { stage: word.stage, label: t(`stages.${word.stage}.label`) })}</span>
         </div>
       </div>
