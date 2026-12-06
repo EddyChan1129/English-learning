@@ -1,7 +1,6 @@
 import "server-only";
 
-import { getApps, initializeApp } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
+import { isSignedInForAI, runStructuredAI } from "@/lib/workers-ai";
 import {
   parseSentenceEvaluation,
   SENTENCE_EVALUATION_MODEL,
@@ -10,101 +9,36 @@ import {
 
 export const runtime = "nodejs";
 
-const ADMIN_APP_NAME = "sentence-evaluation";
 const MAX_SENTENCE_LENGTH = 500;
 
 export async function POST(request: Request) {
-  if (!await isSignedIn(request)) {
+  if (!await isSignedInForAI(request)) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
 
   const input = await readInput(request);
   if (!input) return Response.json({ error: "invalid_request" }, { status: 400 });
 
-  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
-  const apiToken = process.env.CLOUDFLARE_AI_API_TOKEN;
-  if (!accountId || !apiToken) {
-    return Response.json({ error: "ai_not_configured" }, { status: 503 });
+  const result = await runStructuredAI({
+    model: SENTENCE_EVALUATION_MODEL,
+    prompt: makeSystemPrompt(input.explanationLanguage),
+    input: {
+      targetWord: input.targetWord,
+      meanings: input.meanings,
+      partsOfSpeech: input.partsOfSpeech,
+      learnerSentence: input.sentence,
+    },
+    schema: SENTENCE_EVALUATION_SCHEMA,
+    maxTokens: 550,
+  });
+  if ("error" in result) return result.error;
+
+  const evaluation = parseSentenceEvaluation(result.output, result.model);
+  if (!evaluation) {
+    console.error("Workers AI returned an invalid sentence evaluation");
+    return Response.json({ error: "invalid_ai_response" }, { status: 502 });
   }
-
-  try {
-    const cloudflareResponse = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${SENTENCE_EVALUATION_MODEL}`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          messages: [
-            { role: "system", content: makeSystemPrompt(input.explanationLanguage) },
-            {
-              role: "user",
-              content: JSON.stringify({
-                targetWord: input.targetWord,
-                meanings: input.meanings,
-                partsOfSpeech: input.partsOfSpeech,
-                learnerSentence: input.sentence,
-              }),
-            },
-          ],
-          temperature: 0,
-          seed: 7,
-          max_completion_tokens: 550,
-          chat_template_kwargs: { enable_thinking: false },
-          response_format: {
-            type: "json_schema",
-            json_schema: SENTENCE_EVALUATION_SCHEMA,
-          },
-        }),
-        cache: "no-store",
-        signal: AbortSignal.timeout(55_000),
-      },
-    );
-
-    if (!cloudflareResponse.ok) {
-      console.error("Workers AI sentence evaluation failed", cloudflareResponse.status);
-      return Response.json({ error: "ai_unavailable" }, { status: 502 });
-    }
-
-    const cloudflare = await cloudflareResponse.json() as {
-      result?: {
-        response?: unknown;
-        choices?: { message?: { content?: unknown } }[];
-        model?: string;
-      };
-      success?: boolean;
-    };
-    const result = cloudflare.result;
-    const rawEvaluation = result?.response ?? result?.choices?.[0]?.message?.content;
-    const evaluation = parseSentenceEvaluation(rawEvaluation, result?.model);
-    if (!cloudflare.success || !evaluation) {
-      console.error("Workers AI returned an invalid sentence evaluation");
-      return Response.json({ error: "invalid_ai_response" }, { status: 502 });
-    }
-
-    return Response.json(evaluation, { headers: { "Cache-Control": "no-store" } });
-  } catch (error) {
-    console.error("Workers AI sentence evaluation request failed", error instanceof Error ? error.name : "unknown");
-    return Response.json({ error: "ai_unavailable" }, { status: 502 });
-  }
-}
-
-async function isSignedIn(request: Request) {
-  const authorization = request.headers.get("authorization");
-  if (!authorization?.startsWith("Bearer ")) return false;
-  const projectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
-  if (!projectId) return false;
-
-  try {
-    const existingApp = getApps().find((app) => app.name === ADMIN_APP_NAME);
-    const app = existingApp ?? initializeApp({ projectId }, ADMIN_APP_NAME);
-    await getAuth(app).verifyIdToken(authorization.slice(7));
-    return true;
-  } catch {
-    return false;
-  }
+  return Response.json(evaluation, { headers: { "Cache-Control": "no-store" } });
 }
 
 async function readInput(request: Request) {

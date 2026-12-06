@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   applicationName: "Fowl to Phoenix",
   title: {
-    default: "Fowl to Phoenix | 雞仔變鳳凰",
+    default: "Fowl to Phoenix | 雞仔變鳳凰1231231",
     template: "%s | Fowl to Phoenix",
   },
   description: "Learn and retain English vocabulary with three-pass spaced repetition, natural US English audio and focused sentence gap-fill tests. 透過間隔重溫掌握英語詞彙。",
