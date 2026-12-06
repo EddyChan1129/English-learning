@@ -4,6 +4,13 @@ import { getApps, initializeApp } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 
 const ADMIN_APP_NAME = "sentence-evaluation";
+export const WORKERS_AI_TIMEOUT_MS = 55_000;
+
+type WorkersAIErrorCode = "ai_not_configured" | "ai_unavailable" | "invalid_ai_response";
+
+function workersAIError(code: WorkersAIErrorCode, status: number) {
+  return { code, error: Response.json({ error: code }, { status }) };
+}
 
 export async function isSignedInForAI(request: Request) {
   const authorization = request.headers.get("authorization");
@@ -20,17 +27,20 @@ export async function isSignedInForAI(request: Request) {
   }
 }
 
-export async function runStructuredAI({ model, prompt, input, schema, maxTokens }: {
+export async function runStructuredAI({
+  model, prompt, input, schema, maxTokens, signal = AbortSignal.timeout(WORKERS_AI_TIMEOUT_MS),
+}: {
   model: string;
   prompt: string;
   input: object;
   schema: object;
   maxTokens: number;
-}): Promise<{ output: unknown; model?: string } | { error: Response }> {
+  signal?: AbortSignal;
+}): Promise<{ output: unknown; model?: string } | ReturnType<typeof workersAIError>> {
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   const apiToken = process.env.CLOUDFLARE_AI_API_TOKEN;
   if (!accountId || !apiToken) {
-    return { error: Response.json({ error: "ai_not_configured" }, { status: 503 }) };
+    return workersAIError("ai_not_configured", 503);
   }
 
   try {
@@ -49,11 +59,11 @@ export async function runStructuredAI({ model, prompt, input, schema, maxTokens 
         response_format: { type: "json_schema", json_schema: schema },
       }),
       cache: "no-store",
-      signal: AbortSignal.timeout(55_000),
+      signal,
     });
     if (!response.ok) {
       console.error("Workers AI request failed", response.status);
-      return { error: Response.json({ error: "ai_unavailable" }, { status: 502 }) };
+      return workersAIError("ai_unavailable", 502);
     }
 
     const payload = await response.json() as {
@@ -65,7 +75,8 @@ export async function runStructuredAI({ model, prompt, input, schema, maxTokens 
       success?: boolean;
     };
     if (!payload.success) {
-      return { error: Response.json({ error: "invalid_ai_response" }, { status: 502 }) };
+      console.warn("Workers AI response did not report success");
+      return workersAIError("invalid_ai_response", 502);
     }
     return {
       output: payload.result?.response ?? payload.result?.choices?.[0]?.message?.content,
@@ -73,6 +84,6 @@ export async function runStructuredAI({ model, prompt, input, schema, maxTokens 
     };
   } catch (error) {
     console.error("Workers AI request failed", error instanceof Error ? error.name : "unknown");
-    return { error: Response.json({ error: "ai_unavailable" }, { status: 502 }) };
+    return workersAIError("ai_unavailable", 502);
   }
 }
