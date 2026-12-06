@@ -6,4 +6,14 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
+## Impeccable Design Workflow
+
+- Use source-code-only design analysis by default.
+- Skip browser-based verification and screenshot analysis.
+- Never launch browser tools unless explicitly requested.
+- Limit file inspection to relevant components and styles.
+- Avoid unnecessary subagents and repeated review cycles.
+- Preserve existing business logic and functionality.
+- Prioritize token efficiency.
+
 <!-- END:nextjs-agent-rules -->

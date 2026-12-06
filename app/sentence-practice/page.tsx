@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { SpeechButton } from "@/components/SpeechButton";
@@ -25,6 +25,7 @@ export default function SentencePracticePage() {
   const [attempts, setAttempts] = useState<SentenceAttemptDocument[]>([]);
   const [wordOrder, setWordOrder] = useState<SentenceWordOrder>("az");
   const [currentId, setCurrentId] = useState<string | null>(null);
+  const [lastWordId, setLastWordId] = useState<string | null>(null);
   const [sentence, setSentence] = useState("");
   const [evaluation, setEvaluation] = useState<SentenceEvaluation | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,6 +93,7 @@ export default function SentencePracticePage() {
   }
 
   function selectWord(wordId: string | null) {
+    if (wordId) setLastWordId(wordId);
     setCurrentId(wordId);
     setSentence("");
     setEvaluation(null);
@@ -101,11 +103,11 @@ export default function SentencePracticePage() {
   if (!user) return <AccountRequired feature="ai" />;
 
   return (
-    <div className="mx-auto max-w-5xl animate-rise">
+    <div className={`mx-auto ${current ? "max-w-3xl" : "max-w-5xl"}`}>
       <header className="mb-7 flex flex-wrap items-end justify-between gap-3 border-b border-[var(--line)] pb-5">
         <div>
           <h1 className="page-title">{t("sentencePractice.title")}</h1>
-          <p className="mt-2 max-w-2xl text-[var(--muted)]">{t("sentencePractice.description")}</p>
+          {!current && <p className="mt-2 max-w-2xl text-[var(--muted)]">{t("sentencePractice.description")}</p>}
         </div>
         {wordsLoaded && !current && eligibleWords.length > 0 && (
           <span className="count-label">{t("sentencePractice.eligibleCount", { count: eligibleWords.length })}</span>
@@ -134,6 +136,7 @@ export default function SentencePracticePage() {
           words={sortedWords}
           scores={latestScores}
           order={wordOrder}
+          lastWordId={lastWordId}
           onOrderChange={setWordOrder}
           onSelect={(word) => selectWord(word.id)}
         />
@@ -152,20 +155,21 @@ export default function SentencePracticePage() {
   );
 }
 
-function WordLibrary({ words, scores, order, onOrderChange, onSelect }: {
+function WordLibrary({ words, scores, order, lastWordId, onOrderChange, onSelect }: {
   words: WordDocument[];
   scores: Map<string, number>;
   order: SentenceWordOrder;
+  lastWordId: string | null;
   onOrderChange: (order: SentenceWordOrder) => void;
   onSelect: (word: WordDocument) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <section className="card overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] bg-[color-mix(in_srgb,var(--highlight)_25%,var(--panel))] px-6 py-4">
+    <section className="card" aria-labelledby="sentence-library-title">
+      <div className="sentence-library-header">
         <div>
-          <h2 className="eyebrow">{t("sentencePractice.libraryTitle")}</h2>
-          <p className="mt-1 text-xs text-[var(--muted)]">{t("sentencePractice.libraryHint")}</p>
+          <h2 id="sentence-library-title" className="font-display text-2xl font-semibold">{t("sentencePractice.libraryTitle")}</h2>
+          <p className="mt-1 text-sm text-[var(--muted)]">{t("sentencePractice.libraryHint")}</p>
         </div>
         <label className="sentence-sort">
           <span>{t("sentencePractice.sortLabel")}</span>
@@ -181,30 +185,32 @@ function WordLibrary({ words, scores, order, onOrderChange, onSelect }: {
         </label>
       </div>
 
-      <div className="sentence-word-grid">
+      <ul className="sentence-word-list" role="list">
         {words.map((word) => {
-          const score = scores.get(word.id);
+          const meaningId = `sentence-meaning-${word.id}`;
+          const scoreId = `sentence-score-${word.id}`;
           return (
-            <article key={word.id} className="sentence-word-card-shell">
+            <li key={word.id} className="sentence-word-row">
               <button
                 type="button"
-                className="sentence-word-card"
+                className="sentence-word-pick"
                 onClick={() => onSelect(word)}
                 aria-label={t("sentencePractice.openWord", { word: word.word })}
+                aria-describedby={`${meaningId} ${scoreId}`}
+                autoFocus={word.id === lastWordId}
               >
-                <span className="sentence-word-card-top">
-                  <StageMascot stage={word.stage} size={48} />
-                  <ScoreStamp score={score} />
+                <StageMascot stage={word.stage} size={36} />
+                <span className="sentence-word-label">
+                  <strong>{word.word}</strong>
+                  <small id={meaningId}>{word.chineseMeanings.join(" · ")}</small>
                 </span>
-                <strong>{word.word}</strong>
-                <small>{word.chineseMeanings.join(" · ")}</small>
-                <span className="sentence-word-action">{t("sentencePractice.startSentence")} <b aria-hidden="true">→</b></span>
+                <ScoreStamp id={scoreId} score={scores.get(word.id)} />
               </button>
-              <SpeechButton text={word.word} language="en-US" iconOnly className="card-speech-button" />
-            </article>
+              <SpeechButton text={word.word} language="en-US" iconOnly className="sentence-speech" />
+            </li>
           );
         })}
-      </div>
+      </ul>
     </section>
   );
 }
@@ -221,59 +227,62 @@ function PracticeCard({ word, sentence, evaluation, busy, error, onSentenceChang
   onBack: () => void;
 }) {
   const { t } = useTranslation();
+  const sentenceInput = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    if (!evaluation && !busy) sentenceInput.current?.focus();
+  }, [evaluation, busy]);
+
   return (
-    <section className="card overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] bg-[color-mix(in_srgb,var(--highlight)_25%,var(--panel))] px-6 py-4">
-        <Button type="button" variant="ghost" onClick={onBack} disabled={busy}>← {t("sentencePractice.backToWords")}</Button>
-        <div className="flex items-center gap-2">
-          <span className="stage-badge">{t("common.stageName", { stage: word.stage, label: t(`stages.${word.stage}.label`) })}</span>
-          <SpeechButton text={word.word} language="en-US" iconOnly />
-        </div>
-      </div>
+    <section className="card sentence-workspace" aria-labelledby="sentence-target">
+      <Button type="button" size="lg" variant="ghost" onClick={onBack} disabled={busy} className="sentence-back">
+        {t("sentencePractice.backToWords")}
+      </Button>
 
-      <div className="grid gap-7 p-6 sm:grid-cols-[8rem_minmax(0,1fr)] sm:p-9">
-        <aside className="flex flex-col items-center border-b border-[var(--line)] pb-5 text-center sm:border-r sm:border-b-0 sm:pr-6 sm:pb-0">
-          <StageMascot stage={word.stage} size={120} />
-        </aside>
-
+      <div className="sentence-prompt">
+        <StageMascot stage={word.stage} size={60} />
         <div className="min-w-0">
           <p className="text-sm font-bold text-[var(--muted)]">{t("sentencePractice.useWord")}</p>
-          <h2 className="font-display mt-2 break-words text-4xl font-semibold text-[var(--violet)]">{word.word}</h2>
-          <WordHints word={word} />
-
-          <form className="mt-7" onSubmit={(event) => {
-            event.preventDefault();
-            void onCheck();
-          }}>
-            <label htmlFor="learner-sentence" className="text-sm font-bold">{t("sentencePractice.yourSentence")}</label>
-            <textarea
-              id="learner-sentence"
-              className="field mt-2 min-h-32 resize-y text-base leading-7"
-              value={sentence}
-              onChange={(event) => onSentenceChange(event.target.value.slice(0, MAX_SENTENCE_LENGTH))}
-              disabled={busy || evaluation !== null}
-              maxLength={MAX_SENTENCE_LENGTH}
-              aria-describedby="sentence-guidance"
-              autoFocus
-              required
-            />
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <small id="sentence-guidance" className="text-[var(--muted)]">
-                {t("sentencePractice.acceptanceHint", { max: MAX_SENTENCE_LENGTH })}
-              </small>
-              {!evaluation ? (
-                <Button size="lg" disabled={busy || !sentence.trim()}>
-                  {busy ? t("sentencePractice.checking") : t("sentencePractice.check")}
-                </Button>
-              ) : null}
-            </div>
-            <span className="sr-only" role="status">{busy ? t("sentencePractice.checking") : ""}</span>
-          </form>
-
-          {error ? <p className="feedback error mt-4" role="alert">{error}</p> : null}
-          {evaluation ? <EvaluationResult evaluation={evaluation} onRetry={onRetry} onChooseAnother={onBack} /> : null}
+          <div className="sentence-prompt-word">
+            <h2 id="sentence-target" className="font-display text-4xl font-semibold text-[var(--violet)]">{word.word}</h2>
+            <SpeechButton text={word.word} language="en-US" iconOnly className="sentence-speech" />
+          </div>
+          <span className="stage-badge">{t("common.stageName", { stage: word.stage, label: t(`stages.${word.stage}.label`) })}</span>
         </div>
       </div>
+      <WordHints word={word} />
+
+      <form className="mt-6" onSubmit={(event) => {
+        event.preventDefault();
+        void onCheck();
+      }}>
+        <label htmlFor="learner-sentence" className="text-sm font-bold">{t("sentencePractice.yourSentence")}</label>
+        <textarea
+          ref={sentenceInput}
+          id="learner-sentence"
+          className="field mt-2 min-h-32 resize-y text-base leading-7"
+          value={sentence}
+          onChange={(event) => onSentenceChange(event.target.value.slice(0, MAX_SENTENCE_LENGTH))}
+          disabled={busy || evaluation !== null}
+          maxLength={MAX_SENTENCE_LENGTH}
+          aria-describedby="sentence-guidance"
+          required
+        />
+        <div className="sentence-form-footer">
+          <small id="sentence-guidance" className="text-[var(--muted)]">
+            {t("sentencePractice.acceptanceHint", { max: MAX_SENTENCE_LENGTH })}
+          </small>
+          {!evaluation && (
+            <Button size="lg" disabled={busy || !sentence.trim()}>
+              {busy ? t("sentencePractice.checking") : t("sentencePractice.check")}
+            </Button>
+          )}
+        </div>
+        <span className="sr-only" role="status">{busy ? t("sentencePractice.checking") : ""}</span>
+      </form>
+
+      {error && <p className="feedback error mt-4" role="alert">{error}</p>}
+      {evaluation && <EvaluationResult evaluation={evaluation} busy={busy} onRetry={onRetry} onChooseAnother={onBack} />}
     </section>
   );
 }
@@ -281,25 +290,35 @@ function PracticeCard({ word, sentence, evaluation, busy, error, onSentenceChang
 function WordHints({ word }: { word: WordDocument }) {
   const { t } = useTranslation();
   return (
-    <dl className="mt-4 grid gap-2 border-l-4 border-[var(--highlight)] pl-4 text-sm">
+    <dl className="sentence-word-hints">
       <div><dt className="inline font-bold">{t("sentencePractice.meaning")}: </dt><dd className="inline text-[var(--muted)]">{word.chineseMeanings.join(" · ")}</dd></div>
       {word.synonyms.length ? <div><dt className="inline font-bold">{t("sentencePractice.synonyms")}: </dt><dd className="inline text-[var(--muted)]">{word.synonyms.join(" · ")}</dd></div> : null}
     </dl>
   );
 }
 
-function EvaluationResult({ evaluation, onRetry, onChooseAnother }: {
+function EvaluationResult({ evaluation, busy, onRetry, onChooseAnother }: {
   evaluation: SentenceEvaluation;
+  busy: boolean;
   onRetry: () => void;
   onChooseAnother: () => void;
 }) {
   const { t } = useTranslation();
+  const resultTitle = useRef<HTMLHeadingElement>(null);
   const passed = evaluation.verdict !== "incorrect";
+  const canRevise = evaluation.verdict !== "correct";
+
+  useEffect(() => {
+    resultTitle.current?.focus();
+  }, []);
+
   return (
-    <section className={`sentence-evaluation ${passed ? "passed" : "needs-work"}`} aria-live="polite">
+    <section className={`sentence-evaluation ${passed ? "passed" : "needs-work"}`} aria-labelledby="sentence-result-title">
       <div className="sentence-result-heading">
         <div>
-          <p className="text-xs font-black uppercase tracking-wider">{t(`sentencePractice.verdict.${evaluation.verdict}`)}</p>
+          <h3 id="sentence-result-title" ref={resultTitle} tabIndex={-1} className="text-lg font-extrabold">
+            {t(`sentencePractice.verdict.${evaluation.verdict}`)}
+          </h3>
           <small>{t("sentencePractice.scoreExplanation")}</small>
         </div>
         <ScoreStamp score={evaluation.score} large />
@@ -307,47 +326,53 @@ function EvaluationResult({ evaluation, onRetry, onChooseAnother }: {
       <p className="mt-3 text-sm leading-6">{evaluation.feedback}</p>
       <div className="sentence-correction">
         <small className="font-bold">{t("sentencePractice.suggestedSentence")}</small>
-        <p className="font-display mt-1 text-xl font-semibold">“{evaluation.correctedSentence}”</p>
-        <SpeechButton text={evaluation.correctedSentence} language="en-US" label={t("sentencePractice.listen")} />
+        <div className="sentence-correction-line">
+          <p className="font-display text-xl font-semibold">“{evaluation.correctedSentence}”</p>
+          <SpeechButton text={evaluation.correctedSentence} language="en-US" label={t("sentencePractice.listen")} iconOnly className="sentence-speech" />
+        </div>
         <div className="sentence-translation">
           <small>{t("sentencePractice.sentenceMeaning")}</small>
           <p>{evaluation.translation}</p>
         </div>
       </div>
-      <div className="sentence-structure">
-        <small>{t("sentencePractice.sentenceBlueprint")}</small>
-        <code>{evaluation.sentenceStructure}</code>
-        <p>{evaluation.structureExplanation}</p>
+      <div className="sentence-result-actions">
+        {canRevise && <Button type="button" size="lg" onClick={onRetry} disabled={busy}>{t("sentencePractice.tryAgain")}</Button>}
+        <Button type="button" size="lg" variant={canRevise ? "outline" : "default"} onClick={onChooseAnother} disabled={busy}>
+          {t("sentencePractice.chooseAnother")}
+        </Button>
       </div>
-      <div className="sentence-learning">
-        <h3>{t("sentencePractice.reusablePatterns")}</h3>
-        <ol>
-          {evaluation.learningPoints.map((point, index) => (
-            <li key={`${point.pattern}-${index}`}>
-              <span className="sentence-learning-index" aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>
-              <div>
-                <small>{t("sentencePractice.fromSentence")}: “{point.phrase}”</small>
-                <p className="sentence-learning-pattern"><code>{point.pattern}</code><strong>{point.meaning}</strong></p>
-                <p>{point.explanation}</p>
-                <p className="sentence-learning-example"><span>{t("sentencePractice.anotherExample")}</span> “{point.example}”</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </div>
-      <div className="mt-5 flex flex-wrap gap-3">
-        {evaluation.verdict !== "correct" ? <Button type="button" variant="outline" onClick={onRetry}>{t("sentencePractice.tryAgain")}</Button> : null}
-        <Button type="button" onClick={onChooseAnother}>{t("sentencePractice.chooseAnother")}</Button>
-      </div>
+      <details className="sentence-result-details">
+        <summary>{t("sentencePractice.lessonDetails")}</summary>
+        <div className="sentence-result-notes">
+          <div className="sentence-structure">
+            <h4>{t("sentencePractice.sentenceBlueprint")}</h4>
+            <code>{evaluation.sentenceStructure}</code>
+            <p>{evaluation.structureExplanation}</p>
+          </div>
+          <div className="sentence-learning">
+            <h4>{t("sentencePractice.reusablePatterns")}</h4>
+            <ul role="list">
+              {evaluation.learningPoints.map((point, index) => (
+                <li key={`${point.pattern}-${index}`}>
+                  <small>{t("sentencePractice.fromSentence")}: “{point.phrase}”</small>
+                  <p className="sentence-learning-pattern"><code>{point.pattern}</code><strong>{point.meaning}</strong></p>
+                  <p>{point.explanation}</p>
+                  <p className="sentence-learning-example"><span>{t("sentencePractice.anotherExample")}</span> “{point.example}”</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </details>
     </section>
   );
 }
 
-function ScoreStamp({ score, large = false }: { score?: number; large?: boolean }) {
+function ScoreStamp({ id, score, large = false }: { id?: string; score?: number; large?: boolean }) {
   const { t } = useTranslation();
   const level = score === undefined ? "unscored" : score >= 9 ? "high" : score >= 7 ? "pass" : "low";
   return (
-    <span className={`score-stamp ${level} ${large ? "large" : ""}`}>
+    <span id={id} className={`score-stamp ${level} ${large ? "large" : ""}`}>
       {score === undefined ? <small>{t("sentencePractice.notPractised")}</small> : <><strong>{score}</strong><small>/10</small></>}
     </span>
   );
