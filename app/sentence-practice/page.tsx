@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -11,6 +12,8 @@ import { recordSentenceAttempt, subscribeToSentenceAttempts } from "@/lib/firest
 import { parseSentenceEvaluation } from "@/lib/sentence-evaluation";
 import { isSentencePracticeEligible, sortSentenceWords, type SentenceWordOrder } from "@/lib/sentence-practice";
 import type { SentenceAttemptDocument, SentenceEvaluation, WordDocument } from "@/types";
+
+const MAX_SENTENCE_LENGTH = 500;
 
 export default function SentencePracticePage() {
   const { user, words, wordsLoaded, languagePreferences } = useApp();
@@ -99,19 +102,18 @@ export default function SentencePracticePage() {
 
   return (
     <div className="mx-auto max-w-5xl animate-rise">
-      <header className="mb-7 border-b border-[var(--line)] pb-5">
-        <p className="eyebrow">{t("sentencePractice.eyebrow")}</p>
-        <div className="mt-1 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="page-title">{t("sentencePractice.title")}</h1>
-            <p className="mt-2 max-w-2xl text-[var(--muted)]">{t("sentencePractice.description")}</p>
-          </div>
-          <span className="count-label">{t("sentencePractice.eligibleCount", { count: eligibleWords.length })}</span>
+      <header className="mb-7 flex flex-wrap items-end justify-between gap-3 border-b border-[var(--line)] pb-5">
+        <div>
+          <h1 className="page-title">{t("sentencePractice.title")}</h1>
+          <p className="mt-2 max-w-2xl text-[var(--muted)]">{t("sentencePractice.description")}</p>
         </div>
+        {wordsLoaded && !current && eligibleWords.length > 0 && (
+          <span className="count-label">{t("sentencePractice.eligibleCount", { count: eligibleWords.length })}</span>
+        )}
       </header>
 
       {!wordsLoaded ? (
-        <p className="py-24 text-center text-sm text-[var(--muted)]">{t("sentencePractice.preparing")}</p>
+        <p className="py-24 text-center text-sm text-[var(--muted)]" role="status">{t("sentencePractice.preparing")}</p>
       ) : current ? (
         <PracticeCard
           word={current}
@@ -140,6 +142,10 @@ export default function SentencePracticePage() {
           <StageMascot stage={0} size={96} className="mx-auto" />
           <h2 className="font-display mt-4 text-3xl font-semibold">{t("sentencePractice.emptyTitle")}</h2>
           <p className="mx-auto mt-2 max-w-lg text-sm leading-6 text-[var(--muted)]">{t("sentencePractice.emptyDescription")}</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
+            <Link className="btn-primary" href="/vocab">{t("sentencePractice.browseVocabulary")}</Link>
+            <Link className="btn-secondary" href="/history">{t("sentencePractice.openHistory")}</Link>
+          </div>
         </section>
       )}
     </div>
@@ -156,9 +162,9 @@ function WordLibrary({ words, scores, order, onOrderChange, onSelect }: {
   const { t } = useTranslation();
   return (
     <section className="card overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] bg-[#fff8dd] px-6 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] bg-[color-mix(in_srgb,var(--highlight)_25%,var(--panel))] px-6 py-4">
         <div>
-          <span className="eyebrow">{t("sentencePractice.libraryTitle")}</span>
+          <h2 className="eyebrow">{t("sentencePractice.libraryTitle")}</h2>
           <p className="mt-1 text-xs text-[var(--muted)]">{t("sentencePractice.libraryHint")}</p>
         </div>
         <label className="sentence-sort">
@@ -217,7 +223,7 @@ function PracticeCard({ word, sentence, evaluation, busy, error, onSentenceChang
   const { t } = useTranslation();
   return (
     <section className="card overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] bg-[#fff8dd] px-6 py-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] bg-[color-mix(in_srgb,var(--highlight)_25%,var(--panel))] px-6 py-4">
         <Button type="button" variant="ghost" onClick={onBack} disabled={busy}>← {t("sentencePractice.backToWords")}</Button>
         <div className="flex items-center gap-2">
           <span className="stage-badge">{t("common.stageName", { stage: word.stage, label: t(`stages.${word.stage}.label`) })}</span>
@@ -228,7 +234,6 @@ function PracticeCard({ word, sentence, evaluation, busy, error, onSentenceChang
       <div className="grid gap-7 p-6 sm:grid-cols-[8rem_minmax(0,1fr)] sm:p-9">
         <aside className="flex flex-col items-center border-b border-[var(--line)] pb-5 text-center sm:border-r sm:border-b-0 sm:pr-6 sm:pb-0">
           <StageMascot stage={word.stage} size={120} />
-          <small className="mt-3 text-xs font-bold text-[var(--muted)]">{t("sentencePractice.ready")}</small>
         </aside>
 
         <div className="min-w-0">
@@ -245,21 +250,24 @@ function PracticeCard({ word, sentence, evaluation, busy, error, onSentenceChang
               id="learner-sentence"
               className="field mt-2 min-h-32 resize-y text-base leading-7"
               value={sentence}
-              onChange={(event) => onSentenceChange(event.target.value.slice(0, 500))}
+              onChange={(event) => onSentenceChange(event.target.value.slice(0, MAX_SENTENCE_LENGTH))}
               disabled={busy || evaluation !== null}
-              maxLength={500}
+              maxLength={MAX_SENTENCE_LENGTH}
+              aria-describedby="sentence-guidance"
               autoFocus
               required
-              placeholder={t("sentencePractice.placeholder", { word: word.word })}
             />
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              <small className="text-[var(--muted)]">{t("sentencePractice.acceptanceHint")}</small>
+              <small id="sentence-guidance" className="text-[var(--muted)]">
+                {t("sentencePractice.acceptanceHint", { max: MAX_SENTENCE_LENGTH })}
+              </small>
               {!evaluation ? (
                 <Button size="lg" disabled={busy || !sentence.trim()}>
                   {busy ? t("sentencePractice.checking") : t("sentencePractice.check")}
                 </Button>
               ) : null}
             </div>
+            <span className="sr-only" role="status">{busy ? t("sentencePractice.checking") : ""}</span>
           </form>
 
           {error ? <p className="feedback error mt-4" role="alert">{error}</p> : null}

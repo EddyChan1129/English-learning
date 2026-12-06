@@ -483,7 +483,7 @@ a, button, input, textarea, select { outline-color: var(--violet); outline-offse
 .sentence-structure p { margin-top: .5rem; font-size: .75rem; line-height: 1.55; opacity: .9; }
 .sentence-learning { margin-top: 1rem; }
 .sentence-learning > h3 { margin-bottom: .65rem; }
-.sentence-learning ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .7rem; list-style: none; }
+.sentence-learning ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: .7rem; list-style: none; }
 .sentence-learning li { display: grid; min-width: 0; grid-template-columns: 1.65rem minmax(0, 1fr); align-content: start; gap: .65rem; border: 1px solid color-mix(in srgb, currentColor 28%, transparent); background: color-mix(in srgb, var(--panel) 88%, transparent); padding: .8rem; }
 .sentence-learning-index { display: grid; width: 1.65rem; height: 1.65rem; place-items: center; border: 1px solid currentColor; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .58rem; font-weight: 850; }
 .sentence-learning li small { display: block; overflow-wrap: anywhere; font-size: .62rem; line-height: 1.45; opacity: .75; }

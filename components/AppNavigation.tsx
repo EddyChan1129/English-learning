@@ -58,7 +58,7 @@ export function AppNavigation({ user, learningPlans }: { user: User | null; lear
             </DropdownMenuTrigger>
             <DropdownMenuContent align="center" className="plan-dropdown">
               <DropdownMenuItem asChild><Link href="/test" className="plan-dropdown-item"><span><strong>{t("nav.startTest")}</strong></span><span aria-hidden="true">→</span></Link></DropdownMenuItem>
-              <DropdownMenuItem asChild><Link href="/sentence-practice" className="plan-dropdown-item"><span><strong>{t("nav.sentencePractice")}</strong><small>{t("nav.sentencePracticeHint")}</small></span><span aria-hidden="true">→</span></Link></DropdownMenuItem>
+              <DropdownMenuItem asChild><Link href="/sentence-practice" className="plan-dropdown-item"><span><strong>{t("sentencePractice.title")}</strong></span><span aria-hidden="true">→</span></Link></DropdownMenuItem>
               <DropdownMenuItem asChild><Link href="/upcoming-tests" className="plan-dropdown-item"><span><strong>{t("nav.upcomingTests")}</strong></span><span aria-hidden="true">→</span></Link></DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -138,7 +138,7 @@ export function AppNavigation({ user, learningPlans }: { user: User | null; lear
                 <summary className={testActive ? "active" : ""}><span>{t("nav.test")}</span><span aria-hidden="true">⌄</span></summary>
                 <div>
                   <Link href="/test" onClick={() => setMenuOpen(false)}><span><strong>{t("nav.startTest")}</strong></span><span aria-hidden="true">→</span></Link>
-                  <Link href="/sentence-practice" onClick={() => setMenuOpen(false)}><span><strong>{t("nav.sentencePractice")}</strong><small>{t("nav.sentencePracticeHint")}</small></span><span aria-hidden="true">→</span></Link>
+                  <Link href="/sentence-practice" onClick={() => setMenuOpen(false)}><span><strong>{t("sentencePractice.title")}</strong></span><span aria-hidden="true">→</span></Link>
                   <Link href="/upcoming-tests" onClick={() => setMenuOpen(false)}><span><strong>{t("nav.upcomingTests")}</strong></span><span aria-hidden="true">→</span></Link>
                 </div>
               </details>
